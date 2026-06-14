@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
+	"time"
 
 	_ "github.com/lib/pq"
 
@@ -340,4 +342,259 @@ func (r *Repository) CalculateWeatheringRates(siteID int64, days int) ([]models.
 		first = false
 	}
 	return rates, rows.Err()
+}
+
+func (r *Repository) GetAllPigments() ([]models.Pigment, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		"SELECT id, name, chinese_name, color_code, type, created_at, description FROM pigments ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("querying pigments: %w", err)
+	}
+	defer rows.Close()
+
+	var pigments []models.Pigment
+	for rows.Next() {
+		var p models.Pigment
+		if err := rows.Scan(&p.ID, &p.Name, &p.ChineseName, &p.ColorCode, &p.Type, &p.CreatedAt, &p.Description); err != nil {
+			return nil, fmt.Errorf("scanning pigment: %w", err)
+		}
+		pigments = append(pigments, p)
+	}
+	return pigments, rows.Err()
+}
+
+func (r *Repository) GetPigmentSpectra(pigmentID int64) ([]models.PigmentSpectrum, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		"SELECT id, pigment_id, wavelength, absorption_coeff, scattering_coeff, reflectance, created_at FROM pigment_spectra WHERE pigment_id = $1 ORDER BY wavelength", pigmentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying pigment spectra: %w", err)
+	}
+	defer rows.Close()
+
+	var spectra []models.PigmentSpectrum
+	for rows.Next() {
+		var s models.PigmentSpectrum
+		if err := rows.Scan(&s.ID, &s.PigmentID, &s.Wavelength, &s.AbsorptionCoeff, &s.ScatteringCoeff, &s.Reflectance, &s.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning spectrum: %w", err)
+		}
+		spectra = append(spectra, s)
+	}
+	return spectra, rows.Err()
+}
+
+func (r *Repository) GetCaveEnvironment(siteID int64) (*models.CaveEnvironment, error) {
+	ctx := context.Background()
+	var c models.CaveEnvironment
+	err := r.DB.QueryRowContext(ctx,
+		`SELECT id, site_id, cave_name, volume, ventilation_rate, entrance_area, max_capacity_est, created_at 
+		 FROM cave_environments WHERE site_id = $1 ORDER BY id LIMIT 1`, siteID).
+		Scan(&c.ID, &c.SiteID, &c.CaveName, &c.Volume, &c.VentilationRate, &c.EntranceArea, &c.MaxCapacityEst, &c.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("querying cave environment: %w", err)
+	}
+	return &c, nil
+}
+
+func (r *Repository) GetCurrentCO2Level(siteID int64) (float64, error) {
+	ctx := context.Background()
+	var co2 float64
+	err := r.DB.QueryRowContext(ctx, `
+		SELECT COALESCE(AVG(value), 420) 
+		FROM monitoring_data 
+		WHERE site_id = $1 AND sensor_id IN (SELECT id FROM sensors WHERE sensor_type LIKE '%CO2%' OR sensor_type LIKE '%二氧化碳%')
+		AND time > NOW() - INTERVAL '1 hour'
+		ORDER BY time DESC LIMIT 1
+	`, siteID).Scan(&co2)
+	if err != nil {
+		return 420, nil
+	}
+	return co2, nil
+}
+
+func (r *Repository) GetAllAncientTechs() ([]models.AncientProtectionTech, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		`SELECT id, name, chinese_name, dynasty, category, materials, procedure, historical_records, 
+		        created_at, longevity_years, effectiveness_score 
+		 FROM ancient_protection_techs ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("querying ancient techs: %w", err)
+	}
+	defer rows.Close()
+
+	var techs []models.AncientProtectionTech
+	for rows.Next() {
+		var t models.AncientProtectionTech
+		var siteIDsJSON []byte
+		if err := rows.Scan(&t.ID, &t.Name, &t.ChineseName, &t.Dynasty, &t.Category, &t.Materials, &t.Procedure, &t.HistoricalRecords, &t.CreatedAt, &t.LongevityYears, &t.EffectivenessScore); err != nil {
+			return nil, fmt.Errorf("scanning ancient tech: %w", err)
+		}
+		siteRows, _ := r.DB.QueryContext(ctx, "SELECT site_id FROM ancient_tech_sites WHERE ancient_tech_id = $1", t.ID)
+		var siteIDs []int
+		for siteRows.Next() {
+			var sid int
+			siteRows.Scan(&sid)
+			siteIDs = append(siteIDs, sid)
+		}
+		siteRows.Close()
+		t.SiteIDs = siteIDs
+		techs = append(techs, t)
+	}
+	return techs, rows.Err()
+}
+
+func (r *Repository) GetAllModernTechs() ([]models.ModernProtectionTech, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		`SELECT id, name, category, materials, effectiveness_score, durability_years, cost, created_at 
+		 FROM modern_protection_techs ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("querying modern techs: %w", err)
+	}
+	defer rows.Close()
+
+	var techs []models.ModernProtectionTech
+	for rows.Next() {
+		var t models.ModernProtectionTech
+		if err := rows.Scan(&t.ID, &t.Name, &t.Category, &t.Materials, &t.EffectivenessScore, &t.DurabilityYears, &t.Cost, &t.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning modern tech: %w", err)
+		}
+		techs = append(techs, t)
+	}
+	return techs, rows.Err()
+}
+
+func (r *Repository) GetTechMapMarkers() ([]models.MapMarker, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx, `
+		SELECT 
+			gs.id, gs.name, gs.latitude, gs.longitude,
+			array_agg(apt.id) as tech_ids,
+			array_agg(apt.chinese_name) as tech_names,
+			COALESCE(ats.evidence, '') as description
+		FROM grotto_sites gs
+		LEFT JOIN ancient_tech_sites ats ON ats.site_id = gs.id
+		LEFT JOIN ancient_protection_techs apt ON apt.id = ats.ancient_tech_id
+		GROUP BY gs.id, gs.name, gs.latitude, gs.longitude, ats.evidence
+		ORDER BY gs.id
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("querying tech map markers: %w", err)
+	}
+	defer rows.Close()
+
+	var markers []models.MapMarker
+	for rows.Next() {
+		var m models.MapMarker
+		var techIDs, techNames []byte
+		var desc sql.NullString
+		if err := rows.Scan(&m.SiteID, &m.SiteName, &m.Latitude, &m.Longitude, &techIDs, &techNames, &desc); err != nil {
+			return nil, fmt.Errorf("scanning map marker: %w", err)
+		}
+		m.Description = desc.String
+		markers = append(markers, m)
+	}
+	return markers, rows.Err()
+}
+
+func (r *Repository) GetAllRestorationTeams() ([]models.RestorationTeam, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		`SELECT id, name, specialization, size, skill_level, cost_per_day, current_site_id, available_from, created_at 
+		 FROM restoration_teams ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("querying restoration teams: %w", err)
+	}
+	defer rows.Close()
+
+	var teams []models.RestorationTeam
+	for rows.Next() {
+		var t models.RestorationTeam
+		var currentSiteID sql.NullInt64
+		var availableFrom sql.NullTime
+		if err := rows.Scan(&t.ID, &t.Name, &t.Specialization, &t.Size, &t.SkillLevel, &t.CostPerDay, &currentSiteID, &availableFrom, &t.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning team: %w", err)
+		}
+		if currentSiteID.Valid {
+			csid := int(currentSiteID.Int64)
+			t.CurrentSiteID = &csid
+		}
+		if availableFrom.Valid {
+			t.AvailableFrom = availableFrom.Time.Format("2006-01-02")
+		}
+		teams = append(teams, t)
+	}
+	return teams, rows.Err()
+}
+
+func (r *Repository) GetSitePriorities() ([]models.SitePriority, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		`SELECT id, site_id, priority_score, urgency_level, last_assessment_date, assessment_notes, created_at 
+		 FROM site_priorities ORDER BY priority_score DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("querying site priorities: %w", err)
+	}
+	defer rows.Close()
+
+	var priorities []models.SitePriority
+	for rows.Next() {
+		var p models.SitePriority
+		if err := rows.Scan(&p.ID, &p.SiteID, &p.PriorityScore, &p.UrgencyLevel, &p.LastAssessmentDate, &p.AssessmentNotes, &p.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning priority: %w", err)
+		}
+		priorities = append(priorities, p)
+	}
+	return priorities, rows.Err()
+}
+
+func (r *Repository) GetAllResources() ([]models.ProtectionResource, error) {
+	ctx := context.Background()
+	rows, err := r.DB.QueryContext(ctx,
+		"SELECT id, type, name, capacity, cost_per_day, available, created_at FROM protection_resources ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("querying resources: %w", err)
+	}
+	defer rows.Close()
+
+	var resources []models.ProtectionResource
+	for rows.Next() {
+		var rsc models.ProtectionResource
+		if err := rows.Scan(&rsc.ID, &rsc.Type, &rsc.Name, &rsc.Capacity, &rsc.CostPerDay, &rsc.Available, &rsc.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning resource: %w", err)
+		}
+		resources = append(resources, rsc)
+	}
+	return resources, rows.Err()
+}
+
+func (r *Repository) GetAverageWeatheringRate(siteID int64) (float64, error) {
+	ctx := context.Background()
+	var rate float64
+	err := r.DB.QueryRowContext(ctx, `
+		SELECT COALESCE(
+			(SELECT AVG(rate) FROM (
+				SELECT 
+					(LAG(md.value) OVER (ORDER BY md.time) - md.value) / LAG(md.value) OVER (ORDER BY md.time) as rate
+				FROM monitoring_data md
+				WHERE md.site_id = $1 
+				AND md.sensor_id IN (SELECT id FROM sensors WHERE sensor_type = '表面硬度')
+				AND md.time > NOW() - INTERVAL '90 days'
+				ORDER BY md.time
+			) sub WHERE sub.rate IS NOT NULL),
+			0.5
+		)
+	`, siteID).Scan(&rate)
+	if err != nil {
+		return 0.5, nil
+	}
+	if math.IsNaN(rate) || math.IsInf(rate, 0) {
+		return 0.5, nil
+	}
+	return math.Max(0.1, math.Min(3.0, rate)), nil
 }

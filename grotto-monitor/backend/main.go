@@ -20,9 +20,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"grotto-monitor/backend/alarm_websocket"
+	"grotto-monitor/backend/ancient_tech"
+	"grotto-monitor/backend/carrying_capacity"
 	"grotto-monitor/backend/config"
 	"grotto-monitor/backend/material_optimizer"
+	"grotto-monitor/backend/pigment_fading"
 	"grotto-monitor/backend/repository"
+	"grotto-monitor/backend/scheduling"
 	"grotto-monitor/backend/sensor_receiver"
 	"grotto-monitor/backend/weathering_predictor"
 )
@@ -238,6 +242,10 @@ func main() {
 	predictor := weathering_predictor.NewWeatheringPredictor(repo, params.Prediction)
 	optimizer := material_optimizer.NewMaterialOptimizer(repo, params.Topsis)
 	alarmHub := alarm_websocket.NewHub(alertCh, repo, params.Alarm)
+	pigmentFading := pigment_fading.NewPigmentFadingSimulator(repo, params.PigmentFading)
+	carryingCapacity := carrying_capacity.NewCarryingCapacityAssessor(repo, params.CarryingCapacity)
+	ancientTech := ancient_tech.NewAncientTechManager(repo, params.AncientTech)
+	schedulingOpt := scheduling.NewSchedulingOptimizer(repo, params.Scheduling)
 
 	go alarmHub.Run()
 
@@ -263,6 +271,10 @@ func main() {
 	predictor.RegisterRoutes(apiRouter)
 	optimizer.RegisterRoutes(apiRouter)
 	alarmHub.RegisterRoutes(apiRouter)
+	pigmentFading.RegisterRoutes(apiRouter)
+	carryingCapacity.RegisterRoutes(apiRouter)
+	ancientTech.RegisterRoutes(apiRouter)
+	schedulingOpt.RegisterRoutes(apiRouter)
 
 	r.Handle("/metrics", promhttp.Handler()).Methods("GET")
 
@@ -300,7 +312,7 @@ func main() {
 	log.Println("========================================")
 	log.Printf("Server starting on port %s...", port)
 	log.Printf("Config loaded from: %s", configPath)
-	log.Printf("Modules: sensor_receiver | weathering_predictor | material_optimizer | alarm_websocket")
+	log.Printf("Modules: sensor_receiver | weathering_predictor | material_optimizer | alarm_websocket | pigment_fading | carrying_capacity | ancient_tech | scheduling")
 	log.Println("========================================")
 	log.Println("API endpoints:")
 	log.Println("  [sensor_receiver]")
@@ -321,6 +333,23 @@ func main() {
 	log.Println("    WS     /ws/alerts")
 	log.Println("    GET    /api/alerts")
 	log.Println("    PUT    /api/alerts/{id}/acknowledge")
+	log.Println("  [pigment_fading]")
+	log.Println("    GET    /api/pigments")
+	log.Println("    GET    /api/pigments/{id}/spectrum")
+	log.Println("    POST   /api/pigment-fading/simulate")
+	log.Println("  [carrying_capacity]")
+	log.Println("    POST   /api/sites/{id}/carrying-capacity")
+	log.Println("    GET    /api/sites/{id}/cave-environment")
+	log.Println("  [ancient_tech]")
+	log.Println("    GET    /api/ancient-techs")
+	log.Println("    GET    /api/modern-techs")
+	log.Println("    POST   /api/tech-comparison")
+	log.Println("    GET    /api/tech-map-markers")
+	log.Println("  [scheduling]")
+	log.Println("    GET    /api/restoration-teams")
+	log.Println("    GET    /api/site-priorities")
+	log.Println("    GET    /api/protection-resources")
+	log.Println("    POST   /api/optimize-scheduling")
 	log.Println("========================================")
 	log.Println("Observability endpoints:")
 	log.Println("    GET    /metrics                    (Prometheus metrics)")

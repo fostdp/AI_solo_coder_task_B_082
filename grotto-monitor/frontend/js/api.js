@@ -94,4 +94,90 @@ const api = {
             body: JSON.stringify(data),
         });
     },
+
+    async requestRaw(endpoint, options = {}) {
+        const url = `${API_BASE_URL}${endpoint}`;
+        const defaultOptions = {
+            headers: {
+                'Content-Type': 'application/json',
+            },
+        };
+        const finalOptions = { ...defaultOptions, ...options };
+        
+        try {
+            const response = await fetch(url, finalOptions);
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `HTTP ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error(`API Error [${endpoint}]:`, error);
+            throw error;
+        }
+    },
+
+    getPigments() {
+        return this.requestRaw('/pigments');
+    },
+
+    getPigmentSpectrum(pigmentId) {
+        return this.requestRaw(`/pigments/${pigmentId}/spectrum`);
+    },
+
+    simulatePigmentFading(data) {
+        return this.requestRaw('/pigment-fading/simulate', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    calculateCarryingCapacity(siteId, data) {
+        return this.requestRaw(`/sites/${siteId}/carrying-capacity`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    getCaveEnvironment(siteId) {
+        return this.requestRaw(`/sites/${siteId}/cave-environment`);
+    },
+
+    getAncientTechs() {
+        return this.requestRaw('/ancient-techs');
+    },
+
+    getModernTechs() {
+        return this.requestRaw('/modern-techs');
+    },
+
+    compareTechniques(data) {
+        return this.requestRaw('/tech-comparison', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    getTechMapMarkers() {
+        return this.requestRaw('/tech-map-markers');
+    },
+
+    getRestorationTeams() {
+        return this.requestRaw('/restoration-teams');
+    },
+
+    getSitePriorities() {
+        return this.requestRaw('/site-priorities');
+    },
+
+    getProtectionResources() {
+        return this.requestRaw('/protection-resources');
+    },
+
+    optimizeScheduling(data) {
+        return this.requestRaw('/optimize-scheduling', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
 };

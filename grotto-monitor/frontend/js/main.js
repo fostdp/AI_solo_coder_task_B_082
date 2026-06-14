@@ -1,5 +1,9 @@
 let viewer3D = null;
 let panel = null;
+let pigmentPanel = null;
+let capacityPanel = null;
+let ancientTechPanel = null;
+let schedulingPanel = null;
 let currentSite = null;
 let sites = [];
 let sensors = [];
@@ -11,6 +15,11 @@ document.addEventListener('DOMContentLoaded', () => {
 async function init() {
     viewer3D = new Grotto3DViewer('three-container');
     panel = new WeatheringPanel();
+    pigmentPanel = new PigmentFadingPanel();
+    capacityPanel = new CarryingCapacityPanel();
+    ancientTechPanel = new AncientTechPanel();
+    schedulingPanel = new SchedulingPanel();
+    
     viewer3D.onSensorClick = (sensor) => panel.showSensorModal(sensor);
 
     setupEventListeners();
@@ -19,6 +28,9 @@ async function init() {
         await loadSites();
         setupWebSocket();
         panel.loadAlerts();
+        pigmentPanel.init();
+        ancientTechPanel.init();
+        schedulingPanel.init();
     } catch (error) {
         console.error('初始化失败:', error);
     }
@@ -31,10 +43,18 @@ function setupEventListeners() {
         switchView('alerts');
         panel.loadAlerts();
     });
+    document.getElementById('btn-pigment').addEventListener('click', () => switchView('pigment'));
+    document.getElementById('btn-carrying').addEventListener('click', () => switchView('carrying'));
+    document.getElementById('btn-ancient-tech').addEventListener('click', () => switchView('ancient-tech'));
+    document.getElementById('btn-scheduling').addEventListener('click', () => switchView('scheduling'));
 
     document.getElementById('btn-do-predict').addEventListener('click', () => panel.doPrediction());
     document.getElementById('btn-batch-predict').addEventListener('click', () => panel.doBatchPrediction());
     document.getElementById('btn-do-topsis').addEventListener('click', () => panel.doTOPSIS());
+    document.getElementById('btn-simulate-fading').addEventListener('click', () => pigmentPanel.simulateFading());
+    document.getElementById('btn-calculate-capacity').addEventListener('click', () => capacityPanel.calculateCapacity());
+    document.getElementById('btn-compare-tech').addEventListener('click', () => ancientTechPanel.compareTechniques());
+    document.getElementById('btn-optimize-scheduling').addEventListener('click', () => schedulingPanel.optimizeScheduling());
 
     document.getElementById('prediction-temp').addEventListener('input', (e) => {
         document.getElementById('temp-value').textContent = `${e.target.value}°C`;
@@ -43,9 +63,37 @@ function setupEventListeners() {
         document.getElementById('humidity-value').textContent = `${e.target.value}%`;
     });
 
+    document.getElementById('fading-light').addEventListener('input', (e) => {
+        document.getElementById('fading-light-value').textContent = e.target.value;
+    });
+    document.getElementById('fading-temp').addEventListener('input', (e) => {
+        document.getElementById('fading-temp-value').textContent = `${e.target.value}°C`;
+    });
+    document.getElementById('fading-humidity').addEventListener('input', (e) => {
+        document.getElementById('fading-humidity-value').textContent = `${e.target.value}%`;
+    });
+    document.getElementById('fading-days').addEventListener('input', (e) => {
+        document.getElementById('fading-days-value').textContent = `${e.target.value}天`;
+    });
+
+    document.getElementById('capacity-site').addEventListener('change', (e) => {
+        const site = sites.find(s => s.id === parseInt(e.target.value));
+        if (site) capacityPanel.setCurrentSite(site);
+    });
+
     ['penetration', 'breathability', 'weathering', 'compatibility', 'cost', 'durability'].forEach(attr => {
         document.getElementById(`weight-${attr}`).addEventListener('input', (e) => {
             document.getElementById(`weight-${attr}-value`).textContent = parseFloat(e.target.value).toFixed(2);
+        });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const tabName = e.target.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            e.target.classList.add('active');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
         });
     });
 
@@ -83,6 +131,8 @@ async function loadSites() {
     try {
         sites = await api.getSites();
         panel.setSites(sites);
+        capacityPanel.setSites(sites);
+        schedulingPanel.setSites(sites);
         renderSiteList();
         populateSiteSelects();
 
@@ -112,6 +162,20 @@ function populateSiteSelects() {
     const options = sites.map(site => `<option value="${site.id}">${site.name}</option>`).join('');
     document.getElementById('prediction-site').innerHTML = options;
     document.getElementById('filter-site').innerHTML += options;
+    
+    const techOptions = '<option value="">选择古代技术</option>' + 
+        (ancientTechPanel.ancientTechs || []).map(t => 
+            `<option value="${t.id}">${t.name} (${t.dynasty})</option>`
+        ).join('');
+    const modernTechOptions = '<option value="">选择现代技术</option>' + 
+        (ancientTechPanel.modernTechs || []).map(t => 
+            `<option value="${t.id}">${t.name}</option>`
+        ).join('');
+    
+    const compareAncient = document.getElementById('compare-ancient');
+    const compareModern = document.getElementById('compare-modern');
+    if (compareAncient) compareAncient.innerHTML = techOptions;
+    if (compareModern) compareModern.innerHTML = modernTechOptions;
 }
 
 window.selectSiteById = async function(siteId) {
@@ -122,6 +186,7 @@ window.selectSiteById = async function(siteId) {
 async function selectSite(site) {
     currentSite = site;
     panel.setCurrentSite(site);
+    capacityPanel.setCurrentSite(site);
 
     document.querySelectorAll('.site-item').forEach(el => {
         el.classList.toggle('active', parseInt(el.dataset.id) === site.id);

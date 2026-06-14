@@ -78,10 +78,63 @@ type AlarmParams struct {
 	OfflinePersistPath     string  `json:"offline_persist_path"`
 }
 
+type PigmentFadingParams struct {
+	KubelkaMunkS0          float64 `json:"kubelka_munk_s0"`
+	KubelkaMunkK0          float64 `json:"kubelka_munk_k0"`
+	LightSensitivityBase   float64 `json:"light_sensitivity_base"`
+	HumiditySensitivityBase float64 `json:"humidity_sensitivity_base"`
+	TempSensitivityBase    float64 `json:"temp_sensitivity_base"`
+	SpectralResolution     int     `json:"spectral_resolution"`
+	MinWavelength          float64 `json:"min_wavelength"`
+	MaxWavelength          float64 `json:"max_wavelength"`
+	SimulationTimeSteps    int     `json:"simulation_time_steps"`
+	ColorDeltaThreshold    float64 `json:"color_delta_threshold"`
+}
+
+type CarryingCapacityParams struct {
+	DefaultCaveVolume      float64 `json:"default_cave_volume"`
+	DefaultVentilationRate float64 `json:"default_ventilation_rate"`
+	DefaultOutdoorCO2      float64 `json:"default_outdoor_co2"`
+	DefaultCO2EmissionRate float64 `json:"default_co2_emission_rate"`
+	DefaultCO2Threshold    float64 `json:"default_co2_threshold"`
+	DefaultStayDurationMin float64 `json:"default_stay_duration_min"`
+	CO2DiffusionCoeff      float64 `json:"co2_diffusion_coeff"`
+	AirExchangeRate        float64 `json:"air_exchange_rate"`
+	WarningThreshold       float64 `json:"warning_threshold"`
+	DangerThreshold        float64 `json:"danger_threshold"`
+	MaxSimulationMinutes   int     `json:"max_simulation_minutes"`
+	TimeStepMinutes        int     `json:"time_step_minutes"`
+}
+
+type AncientTechParams struct {
+	EffectivenessWeightAncient float64 `json:"effectiveness_weight_ancient"`
+	EffectivenessWeightModern  float64 `json:"effectiveness_weight_modern"`
+	DurabilityWeight           float64 `json:"durability_weight"`
+	CostWeight                 float64 `json:"cost_weight"`
+	MinLongevityYears          int     `json:"min_longevity_years"`
+	MaxLongevityYears          int     `json:"max_longevity_years"`
+}
+
+type SchedulingParams struct {
+	WeatheringRateWeight    float64 `json:"weathering_rate_weight"`
+	PriorityWeight          float64 `json:"priority_weight"`
+	CostWeight              float64 `json:"cost_weight"`
+	MaxIterations           int     `json:"max_iterations"`
+	MinWorkDaysPerSite      int     `json:"min_work_days_per_site"`
+	MaxWorkDaysPerSite      int     `json:"max_work_days_per_site"`
+	BaseCostPerDayPerPerson float64 `json:"base_cost_per_day_per_person"`
+	SkillLevelCostMultiplier float64 `json:"skill_level_cost_multiplier"`
+	TimeHorizonDefault      int     `json:"time_horizon_default"`
+}
+
 type ModelParams struct {
-	Prediction PredictionParams `json:"prediction"`
-	Topsis     TOPSISParams     `json:"topsis"`
-	Alarm      AlarmParams      `json:"alarm"`
+	Prediction      PredictionParams      `json:"prediction"`
+	Topsis          TOPSISParams          `json:"topsis"`
+	Alarm           AlarmParams           `json:"alarm"`
+	PigmentFading   PigmentFadingParams   `json:"pigment_fading"`
+	CarryingCapacity CarryingCapacityParams `json:"carrying_capacity"`
+	AncientTech     AncientTechParams     `json:"ancient_tech"`
+	Scheduling      SchedulingParams      `json:"scheduling"`
 }
 
 func LoadModelParams(path string) (*ModelParams, error) {
@@ -145,6 +198,32 @@ func DefaultModelParams() *ModelParams {
 			PingIntervalSeconds: 54, PongTimeoutSeconds: 90, WriteTimeoutSeconds: 15,
 			OfflineMaxPerClient: 100, OfflineTTLHours: 24,
 			CleanupIntervalMinutes: 30, OfflinePersistPath: "data/offline_messages.json",
+		},
+		PigmentFading: PigmentFadingParams{
+			KubelkaMunkS0: 0.5, KubelkaMunkK0: 0.1,
+			LightSensitivityBase: 0.001, HumiditySensitivityBase: 0.0005,
+			TempSensitivityBase: 0.0008,
+			SpectralResolution: 50, MinWavelength: 400.0, MaxWavelength: 700.0,
+			SimulationTimeSteps: 100, ColorDeltaThreshold: 5.0,
+		},
+		CarryingCapacity: CarryingCapacityParams{
+			DefaultCaveVolume: 5000.0, DefaultVentilationRate: 0.5,
+			DefaultOutdoorCO2: 420.0, DefaultCO2EmissionRate: 0.02,
+			DefaultCO2Threshold: 1500.0, DefaultStayDurationMin: 30.0,
+			CO2DiffusionCoeff: 0.16, AirExchangeRate: 0.1,
+			WarningThreshold: 1000.0, DangerThreshold: 1500.0,
+			MaxSimulationMinutes: 300, TimeStepMinutes: 5,
+		},
+		AncientTech: AncientTechParams{
+			EffectivenessWeightAncient: 0.6, EffectivenessWeightModern: 0.4,
+			DurabilityWeight: 0.3, CostWeight: 0.3,
+			MinLongevityYears: 50, MaxLongevityYears: 1000,
+		},
+		Scheduling: SchedulingParams{
+			WeatheringRateWeight: 0.4, PriorityWeight: 0.3, CostWeight: 0.3,
+			MaxIterations: 1000, MinWorkDaysPerSite: 3, MaxWorkDaysPerSite: 30,
+			BaseCostPerDayPerPerson: 500.0, SkillLevelCostMultiplier: 1.5,
+			TimeHorizonDefault: 90,
 		},
 	}
 }
